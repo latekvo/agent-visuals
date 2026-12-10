@@ -97,6 +97,24 @@ test('a failed renderer draws inline math as Unicode text and is not rerun', asy
   expect(calls).toHaveLength(1)
 })
 
+const GREEK = 'Square $\\alpha^2$ here.\n\n$$\n\\beta \\leq 1\n$$'
+
+test("a formula's alt, which terminals without images draw, is its Unicode text", async ($, on) => {
+  renderer(on, 0)
+  const ui = await mount($, GREEK)
+  expect((await ui.findAll({ type: 'Image' })).map(i => i.props.alt)).toEqual(['α²', 'β ≤ 1'])
+  await ui.unmount()
+})
+
+test('a failed renderer draws display math as Unicode text', async ($, on) => {
+  renderer(on, 1)
+  on('ui.log', () => ({ value: undefined }))
+  const ui = await mount($, GREEK)
+  expect(await ui.find({ type: 'Text', text: 'β ≤ 1' })).toBeDefined()
+  expect(await ui.findAll({ type: 'Markdown', text: /\$\$/ })).toHaveLength(0)
+  await ui.unmount()
+})
+
 test('a reply is drawn whole here, its markdown parts never handed to the hooks beneath', async ($, on) => {
   renderer(on, 0)
   const texts = engineTexts(on)
@@ -200,7 +218,7 @@ test('a mermaid block draws as an image', async ($, on) => {
   const calls = renderer(on, 0)
   const texts = engineTexts(on)
   const ui = await mount($, DIAGRAM)
-  expect(await ui.findAll({ type: 'Image' })).toHaveLength(1)
+  expect((await ui.findAll({ type: 'Image' })).map(i => i.props.alt)).toEqual(['graph TD\n  A-->B'])
   expect(JSON.parse(calls[0]!).items).toEqual([{ mermaid: 'graph TD\n  A-->B' }])
   expect(await ui.find({ type: 'Markdown', text: 'Flow:' })).toBeDefined()
   expect(await ui.find({ type: 'Markdown', text: /^\s*End\.$/ })).toBeDefined()

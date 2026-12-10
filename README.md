@@ -24,7 +24,7 @@ At a Claude Code prompt:
 
 or from a shell: `claude plugin marketplace add latekvo/agent-visuals && claude plugin install agent-visuals@agent-visuals`.
 
-Needs `node` and a terminal with the kitty graphics protocol (Ghostty, kitty). Inside tmux, turn on `allow-passthrough` and `focus-events`. Elsewhere formulas show as text. `AGENT_VISUALS_FG` sets the drawing color (default `#ffffff`); `AGENT_VISUALS_BG` sets the diagram background, best matched to the terminal's (default `#282c34`, Ghostty's).
+Needs `node` and a terminal with the kitty graphics protocol (Ghostty, kitty). Inside tmux, turn on `allow-passthrough` and `focus-events`. Elsewhere formulas show as Unicode text. `AGENT_VISUALS_FG` sets the drawing color (default `#ffffff`); `AGENT_VISUALS_BG` sets the diagram background, best matched to the terminal's (default `#282c34`, Ghostty's).
 
 ## Development
 

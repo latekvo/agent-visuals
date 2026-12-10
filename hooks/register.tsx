@@ -8,7 +8,8 @@ type Item = { tex: string; display: boolean } | { mermaid: string }
 
 const PROMPT = [
   'This terminal draws LaTeX and Mermaid in your replies as images. Write a formula that stands alone as display math:',
-  '`$$` on its own line, the LaTeX, then `$$` on its own line. Write math inside a sentence as `$...$`.',
+  '`$$` on its own line, the LaTeX, then `$$` on its own line. Write math inside a sentence as `$...$`, where it must',
+  'fit one text row: write fractions there as `a/b`, and leave `\\displaystyle` and matrices to display math.',
   'Prefer LaTeX over ASCII or Unicode approximations of formulas, and keep math meant to render out of code spans.',
   'Where a diagram explains a flow, sequence, state machine or structure better than prose, write it as a',
   '```mermaid code block instead of ASCII art.',
@@ -161,7 +162,7 @@ export const register: Register = on => {
           if (p.kind === 'math') {
             const img = image({ tex: p.tex, display: false })
             return img ? (
-              <Image key={`i${n++}`} source={{ png: img.png }} columns={img.cols} rows={1} alt={p.source} />
+              <Image key={`i${n++}`} source={{ png: img.png }} columns={img.cols} rows={1} alt={texToUnicode(p.tex)} />
             ) : (
               <Text key={`t${n++}`}>{texToUnicode(p.tex)}</Text>
             )
@@ -221,15 +222,13 @@ export const register: Register = on => {
     for (const s of segments) {
       if (s.kind !== 'md') {
         const img = image(s.kind === 'math' ? { tex: s.tex, display: true } : { mermaid: s.code })
+        const text = s.kind === 'math' ? texToUnicode(s.tex) : s.code
         parts.push(
           block(
             img ? (
-              <Image
-                source={{ png: img.png }}
-                columns={img.cols}
-                rows={img.rows}
-                alt={s.kind === 'math' ? s.tex : s.code}
-              />
+              <Image source={{ png: img.png }} columns={img.cols} rows={img.rows} alt={text} />
+            ) : s.kind === 'math' ? (
+              <Text>{text}</Text>
             ) : (
               markdown(s.source)
             ),
