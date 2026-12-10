@@ -20,8 +20,9 @@ const BULLET = '⏺'
 const CODE_COLOR = '#afd7ff'
 
 const cache = new Map<string, Rendered>()
-// Renders in flight, which a draw awaits instead of starting its own.
-const pending = new Map<string, Promise<void>>()
+// Renders in flight, which a draw awaits instead of starting its own: each resolves to whether
+// it died with the dispatch that started it, caching nothing.
+const pending = new Map<string, Promise<boolean>>()
 // The transcript's width at the last prompt: streaming renders are sized for it.
 let promptColumns: number | undefined
 
@@ -47,8 +48,14 @@ function parse(text: string) {
   return { segments, items }
 }
 
-// Starts a render of each item neither cached nor in flight; resolves once every item is cached.
-function ensure($: EngineInterface, maxCols: number, items: Item[]): Promise<unknown> | undefined {
+// Starts a render, under the dispatch `signal` belongs to, of each item neither cached nor in flight;
+// resolves once the renders the items wait on end, to whether each died.
+function ensure(
+  $: EngineInterface,
+  signal: AbortSignal,
+  maxCols: number,
+  items: Item[],
+): Promise<boolean[]> | undefined {
   const key = (f: Item) => keyFor(maxCols, f)
   const missing = [
     ...new Map(items.filter(f => !cache.has(key(f)) && !pending.has(key(f))).map(f => [key(f), f])).values(),
@@ -67,6 +74,8 @@ function ensure($: EngineInterface, maxCols: number, items: Item[]): Promise<unk
         if (run.exitCode !== 0) throw new Error(`exit ${run.exitCode}: ${run.stderr.slice(0, 500)}`)
         results = (JSON.parse(run.stdout) as { results: Rendered[] }).results
       } catch (err) {
+        // The engine kills the child with its dispatch (a redraw supersedes it): no failure.
+        if (signal.aborted) return true
         // Failures are cached too, so a broken renderer isn't rerun on every redraw.
         $.ui.log(`agent-visuals: renderer failed, showing source as text: ${String(err)}`)
       }
@@ -76,6 +85,7 @@ function ensure($: EngineInterface, maxCols: number, items: Item[]): Promise<unk
         if (cache.size <= 200) break
         cache.delete(old)
       }
+      return false
     })().finally(() => missing.forEach(f => pending.delete(key(f))))
     missing.forEach(f => pending.set(key(f), done))
   }
@@ -103,7 +113,7 @@ export const register: Register = on => {
     let closed: Item[] = []
     let busy = false
     const renderClosed = (maxCols: number) => {
-      const ready = busy ? undefined : ensure($, maxCols, closed)
+      const ready = busy || next.signal.aborted ? undefined : ensure($, next.signal, maxCols, closed)
       if (!ready) return
       busy = true
       void ready.finally(() => {
@@ -131,10 +141,11 @@ export const register: Register = on => {
     // Assistant text sits two columns in from the reply bullet.
     const width = Math.max(10, (e.viewport?.columns ?? 80) - 2)
     const maxCols = maxColsFor(e.viewport?.columns ?? 80)
-    const ready = ensure($, maxCols, items)
-    if (ready) {
-      await ready
+    // Again when a render this draw awaited died with another draw.
+    for (let ready; (ready = ensure($, next.signal, maxCols, items)); ) {
+      const died = await ready
       if (next.signal.aborted) return next(e)
+      if (!died.includes(true)) break
     }
     const image = (f: Item) => {
       const r = cache.get(keyFor(maxCols, f))
